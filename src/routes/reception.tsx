@@ -1,0 +1,121 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { BellRing } from "lucide-react";
+import { PageHeader, SectionTitle, StatusBadge, cardClass } from "@/components/app-ui";
+import { Button } from "@/components/ui/button";
+import {
+  STATUS_LABEL,
+  billTotal,
+  dismissCall,
+  markTablePaid,
+  money,
+  orderTotal,
+  setOrderStatus,
+  useRestaurant,
+} from "@/lib/order-store";
+
+export const Route = createFileRoute("/reception")({
+  head: () => ({
+    meta: [
+      { title: "Reception — Table Tandoor" },
+      { name: "description", content: "See orders, waiter calls and table bills." },
+      { property: "og:title", content: "Reception — Table Tandoor" },
+      { property: "og:description", content: "See orders, waiter calls and table bills." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
+  component: ReceptionPage,
+});
+
+function ReceptionPage() {
+  const state = useRestaurant();
+  const openOrders = state.orders.filter((o) => !o.paid);
+  const tables = [...new Set(openOrders.map((o) => o.tableId))];
+
+  return (
+    <div className="min-h-screen bg-background">
+      <PageHeader title="Reception" wide />
+      <main className="mx-auto max-w-5xl space-y-8 p-4 pb-10">
+        <section>
+          <SectionTitle>Waiter calls</SectionTitle>
+          {state.calls.length === 0 ? (
+            <p className="mt-2 text-sm text-muted-foreground">No waiter calls.</p>
+          ) : (
+            <ul className="mt-3 grid gap-3 sm:grid-cols-2">
+              {state.calls.map((c) => (
+                <li
+                  key={c.id}
+                  className="flex items-center gap-3 rounded-2xl border-2 border-destructive bg-destructive/10 p-4 shadow-card"
+                >
+                  <BellRing className="size-7 shrink-0 text-destructive" />
+                  <span className="min-w-0 flex-1 text-lg font-semibold text-foreground">
+                    Table {c.tableId} is calling a waiter
+                  </span>
+                  <Button variant="destructive" className="shrink-0" onClick={() => dismissCall(c.id)}>
+                    Done
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section>
+          <SectionTitle>Orders</SectionTitle>
+          {openOrders.length === 0 ? (
+            <p className="mt-2 text-sm text-muted-foreground">No orders.</p>
+          ) : (
+            <ul className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {openOrders.map((o) => (
+                <li key={o.id} className={`${cardClass} flex flex-col p-4`}>
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-medium text-muted-foreground">Table</p>
+                      <p className="text-4xl font-bold leading-none text-foreground">{o.tableId}</p>
+                    </div>
+                    <StatusBadge status={o.status}>
+                      {o.status === "placed" ? "New" : STATUS_LABEL[o.status]}
+                    </StatusBadge>
+                  </div>
+                  <p className="mt-3 text-sm font-medium text-muted-foreground">
+                    Order #{o.id}
+                  </p>
+                  <p className="mt-1 flex-1 text-sm text-foreground">
+                    {o.items.map((i) => `${i.qty} × ${i.name}`).join(", ")}
+                  </p>
+                  <p className="mt-3 text-lg font-semibold text-foreground">{money(orderTotal(o))}</p>
+                  {o.status === "placed" && (
+                    <Button className="mt-3 h-11 w-full" onClick={() => setOrderStatus(o.id, "kitchen")}>
+                      Send to Kitchen
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section>
+          <SectionTitle>Table bills</SectionTitle>
+          {tables.length === 0 ? (
+            <p className="mt-2 text-sm text-muted-foreground">No unpaid bills.</p>
+          ) : (
+            <ul className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {tables.map((t) => (
+                <li key={t} className={`${cardClass} p-4`}>
+                  <p className="text-xs font-medium text-muted-foreground">Bill</p>
+                  <p className="text-2xl font-bold text-foreground">
+                    Table {t}: {money(billTotal(state.orders, t))}
+                  </p>
+                  <Button className="mt-3 h-11 w-full" onClick={() => markTablePaid(t)}>
+                    Mark Paid
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </main>
+    </div>
+  );
+}
