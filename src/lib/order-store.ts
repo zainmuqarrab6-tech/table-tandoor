@@ -37,9 +37,7 @@ export const orderTotal = (order: Order) =>
 
 /** Bill for a table = total of its unpaid orders. */
 export const billTotal = (orders: Order[], tableId: string) =>
-  orders
-    .filter((o) => o.tableId === tableId && !o.paid)
-    .reduce((sum, o) => sum + orderTotal(o), 0);
+  orders.filter((o) => o.tableId === tableId && !o.paid).reduce((sum, o) => sum + orderTotal(o), 0);
 
 const KEY = "restaurant-state-v1";
 const EMPTY: State = { nextId: 1, orders: [], calls: [] };

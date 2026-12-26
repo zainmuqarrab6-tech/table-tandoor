@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { BellRing, CheckCircle2 } from "lucide-react";
+import { BellRing, CheckCircle2, UtensilsCrossed } from "lucide-react";
 import { PageHeader, SectionTitle, StatusBadge, cardClass } from "@/components/app-ui";
 import { CATEGORIES, menuDisplay, type Category } from "@/lib/menu-display";
 import { cn } from "@/lib/utils";
@@ -28,7 +28,10 @@ export const Route = createFileRoute("/t/$tableId")({
       { title: `Table ${params.tableId} — Table Tandoor` },
       { name: "description", content: "Browse the menu, order from your table and see your bill." },
       { property: "og:title", content: `Table ${params.tableId} — Table Tandoor` },
-      { property: "og:description", content: "Browse the menu, order from your table and see your bill." },
+      {
+        property: "og:description",
+        content: "Browse the menu, order from your table and see your bill.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -42,6 +45,7 @@ function TablePage() {
   const [cart, setCart] = useState<Record<string, number>>({});
   const [tab, setTab] = useState<Category>("All");
   const [lastPlacedId, setLastPlacedId] = useState<number | null>(null);
+  const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
 
   const cartItems: OrderItem[] = MENU.flatMap((m) => {
     const qty = cart[m.id] ?? 0;
@@ -63,7 +67,11 @@ function TablePage() {
       <PageHeader title={`Table ${tableId}`} />
 
       <div className="sticky top-0 z-10 border-b border-border bg-background">
-        <div className="mx-auto flex max-w-md gap-2 overflow-x-auto px-4 py-3" role="tablist" aria-label="Menu categories">
+        <div
+          className="mx-auto flex max-w-md gap-2 overflow-x-auto px-4 py-3"
+          role="tablist"
+          aria-label="Menu categories"
+        >
           {CATEGORIES.map((c) => (
             <button
               key={c}
@@ -73,7 +81,9 @@ function TablePage() {
               onClick={() => setTab(c)}
               className={cn(
                 "shrink-0 cursor-pointer rounded-full px-4 py-2 text-sm font-medium",
-                tab === c ? "bg-primary text-primary-foreground" : "bg-card text-foreground shadow-card",
+                tab === c
+                  ? "bg-primary text-primary-foreground"
+                  : "bg-card text-foreground shadow-card",
               )}
             >
               {c}
@@ -120,30 +130,63 @@ function TablePage() {
               const d = menuDisplay(m.id);
               return (
                 <li key={m.id} className={`${cardClass} flex gap-3 p-3`}>
-                  <img
-                    src={d.image}
-                    alt={m.name}
-                    width={96}
-                    height={96}
-                    {...(index > 2 ? { loading: "lazy" as const } : {})}
-                    className="size-24 shrink-0 rounded-xl object-cover"
-                  />
+                  {brokenImages[m.id] ? (
+                    <div
+                      aria-label={m.name}
+                      className="flex size-24 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-foreground"
+                    >
+                      <UtensilsCrossed className="size-8 opacity-75" />
+                    </div>
+                  ) : (
+                    <img
+                      src={d.image}
+                      alt={m.name}
+                      width={96}
+                      height={96}
+                      {...(index > 2 ? { loading: "lazy" as const } : {})}
+                      onError={() =>
+                        setBrokenImages((prev) => ({
+                          ...prev,
+                          [m.id]: true,
+                        }))
+                      }
+                      className="size-24 shrink-0 rounded-xl bg-muted object-cover"
+                    />
+                  )}
                   <div className="flex min-w-0 flex-1 flex-col">
                     <p className="truncate font-semibold text-foreground">{m.name}</p>
                     <p className="text-xs text-muted-foreground">{d.description}</p>
                     <div className="mt-auto flex items-center justify-between gap-2 pt-2">
                       <p className="font-semibold text-primary">{money(m.price)}</p>
                       {qty === 0 ? (
-                        <Button size="sm" className="shrink-0 rounded-full px-5" onClick={() => change(m.id, 1)} aria-label={`Add ${m.name}`}>
+                        <Button
+                          size="sm"
+                          className="shrink-0 rounded-full px-5"
+                          onClick={() => change(m.id, 1)}
+                          aria-label={`Add ${m.name}`}
+                        >
                           Add
                         </Button>
                       ) : (
                         <div className="flex shrink-0 items-center gap-2">
-                          <Button size="icon-sm" variant="outline" className="rounded-full" onClick={() => change(m.id, -1)} aria-label={`Remove one ${m.name}`}>
+                          <Button
+                            size="icon-sm"
+                            variant="outline"
+                            className="rounded-full"
+                            onClick={() => change(m.id, -1)}
+                            aria-label={`Remove one ${m.name}`}
+                          >
                             −
                           </Button>
-                          <span className="w-5 text-center font-semibold text-foreground">{qty}</span>
-                          <Button size="icon-sm" className="rounded-full" onClick={() => change(m.id, 1)} aria-label={`Add one ${m.name}`}>
+                          <span className="w-5 text-center font-semibold text-foreground">
+                            {qty}
+                          </span>
+                          <Button
+                            size="icon-sm"
+                            className="rounded-full"
+                            onClick={() => change(m.id, 1)}
+                            aria-label={`Add one ${m.name}`}
+                          >
                             +
                           </Button>
                         </div>
@@ -192,7 +235,10 @@ function TablePage() {
                     </div>
                     <ol className="mt-4 grid grid-cols-3">
                       {STEPS.map((s, i) => (
-                        <li key={s.status} className="relative flex flex-col items-center text-center">
+                        <li
+                          key={s.status}
+                          className="relative flex flex-col items-center text-center"
+                        >
                           {i > 0 && (
                             <span
                               className={cn(
@@ -204,7 +250,9 @@ function TablePage() {
                           <span
                             className={cn(
                               "relative flex size-8 items-center justify-center rounded-full text-sm font-semibold",
-                              i <= step ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground",
+                              i <= step
+                                ? "bg-primary text-primary-foreground"
+                                : "bg-muted text-muted-foreground",
                             )}
                           >
                             {i + 1}
@@ -237,7 +285,9 @@ function TablePage() {
             <p className="text-center text-lg font-bold text-foreground">Table Tandoor</p>
             <p className="text-center text-xs text-muted-foreground">Table {tableId}</p>
             <ul className="mt-4 space-y-2 border-y border-dashed border-input py-4 text-sm text-foreground">
-              {myOrders.length === 0 && <li className="text-center text-muted-foreground">Nothing to pay yet.</li>}
+              {myOrders.length === 0 && (
+                <li className="text-center text-muted-foreground">Nothing to pay yet.</li>
+              )}
               {myOrders.flatMap((o) =>
                 o.items.map((i) => (
                   <li key={`${o.id}-${i.id}`} className="flex justify-between gap-2">
@@ -257,7 +307,12 @@ function TablePage() {
         </section>
       </main>
 
-      <div className={cn("pointer-events-none fixed inset-x-0 z-20", hasCart ? "bottom-24" : "bottom-4")}>
+      <div
+        className={cn(
+          "pointer-events-none fixed inset-x-0 z-20",
+          hasCart ? "bottom-24" : "bottom-4",
+        )}
+      >
         <div className="mx-auto flex max-w-md justify-end px-4">
           <Button
             className="pointer-events-auto h-12 rounded-full px-5 shadow-card disabled:opacity-100"

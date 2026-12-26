@@ -6,9 +6,15 @@ export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
       { title: "Table Tandoor — Table Ordering" },
-      { name: "description", content: "Order from your table, and manage orders at reception and in the kitchen." },
+      {
+        name: "description",
+        content: "Order from your table, and manage orders at reception and in the kitchen.",
+      },
       { property: "og:title", content: "Table Tandoor — Table Ordering" },
-      { property: "og:description", content: "Order from your table, and manage orders at reception and in the kitchen." },
+      {
+        property: "og:description",
+        content: "Order from your table, and manage orders at reception and in the kitchen.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -43,14 +49,22 @@ function Index() {
         </nav>
         <h2 className="mt-6 text-lg font-semibold text-foreground">Staff</h2>
         <nav className="mt-3 space-y-3">
-          <Link to="/reception" className={`${cardClass} flex items-center gap-3 p-4 hover:bg-accent`}>
+          <Link
+            to="/reception"
+            className={`${cardClass} flex items-center gap-3 p-4 hover:bg-accent`}
+          >
             <ClipboardList className="size-6 shrink-0 text-primary" />
             <span>
               <span className="block font-semibold text-foreground">Reception</span>
-              <span className="block text-sm text-muted-foreground">Orders, waiter calls and bills</span>
+              <span className="block text-sm text-muted-foreground">
+                Orders, waiter calls and bills
+              </span>
             </span>
           </Link>
-          <Link to="/kitchen" className={`${cardClass} flex items-center gap-3 p-4 hover:bg-accent`}>
+          <Link
+            to="/kitchen"
+            className={`${cardClass} flex items-center gap-3 p-4 hover:bg-accent`}
+          >
             <ChefHat className="size-6 shrink-0 text-primary" />
             <span>
               <span className="block font-semibold text-foreground">Kitchen</span>
@@ -61,7 +75,9 @@ function Index() {
             <QrCode className="size-6 shrink-0 text-primary" />
             <span>
               <span className="block font-semibold text-foreground">Table QR Codes</span>
-              <span className="block text-sm text-muted-foreground">Scan or print QR codes for tables</span>
+              <span className="block text-sm text-muted-foreground">
+                Scan or print QR codes for tables
+              </span>
             </span>
           </Link>
         </nav>

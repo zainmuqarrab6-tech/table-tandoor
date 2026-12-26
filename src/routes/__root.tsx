@@ -81,7 +81,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "description", content: "Table ordering for customers, reception and kitchen." },
       { name: "author", content: "Table Tandoor" },
       { property: "og:title", content: "Table Tandoor" },
-      { property: "og:description", content: "Table ordering for customers, reception and kitchen." },
+      {
+        property: "og:description",
+        content: "Table ordering for customers, reception and kitchen.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],

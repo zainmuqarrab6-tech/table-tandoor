@@ -1,6 +1,7 @@
 # Table Tandoor — Agent Notes
 
 ## App rules
+
 - Restaurant hierarchy: **Table (QR Menu) → Reception → Kitchen**.
 - Database: MySQL via `mysql2/promise` (`src/lib/db.server.ts`) and TanStack Start server functions (`src/lib/order-api.ts`), using schema in `db/schema.sql`.
 - When MySQL env vars (`.env`) are not configured yet, the app gracefully falls back to `localStorage` demo mode in `src/lib/order-store.ts`.

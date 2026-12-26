@@ -4,12 +4,9 @@ import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import viteReact from "@vitejs/plugin-react";
 import { nitro } from "nitro/vite";
 import { defineConfig } from "vite";
-import viteTsConfigPaths from "vite-tsconfig-paths";
 
 export default defineConfig(({ command }) => ({
   plugins: [
-    // Maps TypeScript path aliases (like "@/...") from tsconfig.json so Vite understands them.
-    viteTsConfigPaths({ projects: ["./tsconfig.json"] }),
     // Compiles Tailwind CSS v4 utility classes.
     tailwindcss(),
     // TanStack Start handles file-based routing and SSR using src/server.ts.
@@ -22,6 +19,8 @@ export default defineConfig(({ command }) => ({
     ...(command === "build" ? [nitro()] : []),
   ],
   resolve: {
+    // Native Vite 8 tsconfig path resolution (replaces vite-tsconfig-paths plugin).
+    tsconfigPaths: true,
     alias: {
       "@": path.resolve(__dirname, "./src"),
     },

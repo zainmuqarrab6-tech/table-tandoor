@@ -18,6 +18,12 @@ type OrderItemRow = RowDataPacket & {
   qty: number;
 };
 
+type MenuItemRow = RowDataPacket & {
+  id: string;
+  name: string;
+  price: number;
+};
+
 type WaiterCallRow = RowDataPacket & {
   id: number;
   table_id: string;
@@ -27,6 +33,16 @@ export type RestaurantStateResponse =
   | { mode: "local"; state: null }
   | { mode: "mysql"; state: State }
   | { mode: "error"; message: string; state: null };
+
+const VALID_STATUSES: ReadonlySet<OrderStatus> = new Set(["placed", "kitchen", "ready"]);
+
+function assertTableId(tableId: string): string {
+  const clean = tableId.trim();
+  if (!clean || clean.length > 20) {
+    throw new Error("Invalid table ID.");
+  }
+  return clean;
+}
 
 export const fetchRestaurantState = createServerFn({ method: "GET" }).handler(
   async (): Promise<RestaurantStateResponse> => {
@@ -88,77 +104,108 @@ export const fetchRestaurantState = createServerFn({ method: "GET" }).handler(
 );
 
 export const createOrderInDb = createServerFn({ method: "POST" })
-  .inputValidator((data: { tableId: string; items: OrderItem[] }) => data)
-  .handler(async ({ data }): Promise<{ ok: true; orderId: number } | { ok: false; mode: "local" }> => {
-    if (!isMysqlConfigured()) return { ok: false, mode: "local" };
-    if (data.items.length === 0) throw new Error("Cannot place an empty order.");
+  .validator((data: { tableId: string; items: OrderItem[] }) => data)
+  .handler(
+    async ({ data }): Promise<{ ok: true; orderId: number } | { ok: false; mode: "local" }> => {
+      if (!isMysqlConfigured()) return { ok: false, mode: "local" };
 
-    const pool = getPool();
-    const conn = await pool.getConnection();
-    try {
-      // Transaction ensures either BOTH the order and all its items save, or neither does.
-      await conn.beginTransaction();
-      const [orderResult] = await conn.query<ResultSetHeader>(
-        "INSERT INTO orders (table_id, status, paid) VALUES (?, 'placed', 0)",
-        [data.tableId],
+      const tableId = assertTableId(data.tableId);
+      const validItems = data.items.filter(
+        (i) => i.id.trim().length > 0 && Number.isInteger(i.qty) && i.qty > 0 && i.qty <= 99,
       );
-      const orderId = orderResult.insertId;
-
-      for (const item of data.items) {
-        await conn.query(
-          "INSERT INTO order_items (order_id, menu_item_id, name, price, qty) VALUES (?, ?, ?, ?, ?)",
-          [orderId, item.id, item.name, item.price, item.qty],
-        );
+      if (validItems.length === 0) {
+        throw new Error("Cannot place an empty or invalid order.");
       }
 
-      await conn.commit();
-      return { ok: true, orderId };
-    } catch (error) {
-      await conn.rollback();
-      throw error;
-    } finally {
-      conn.release();
-    }
-  });
+      const pool = getPool();
+      const conn = await pool.getConnection();
+      try {
+        // Look up authoritative menu names and prices from MySQL so clients cannot tamper with prices.
+        const ids = validItems.map((i) => i.id);
+        const [menuRows] = await conn.query<MenuItemRow[]>(
+          `SELECT id, name, price FROM menu_items WHERE id IN (${ids.map(() => "?").join(",")})`,
+          ids,
+        );
+        const menuMap = new Map(menuRows.map((m) => [m.id, m]));
+
+        // Transaction ensures either BOTH the order and all its items save, or neither does.
+        await conn.beginTransaction();
+        const [orderResult] = await conn.query<ResultSetHeader>(
+          "INSERT INTO orders (table_id, status, paid) VALUES (?, 'placed', 0)",
+          [tableId],
+        );
+        const orderId = orderResult.insertId;
+
+        for (const item of validItems) {
+          const dbItem = menuMap.get(item.id);
+          const name = dbItem?.name ?? item.name;
+          const price = dbItem ? Number(dbItem.price) : Math.max(0, Math.round(item.price));
+          await conn.query(
+            "INSERT INTO order_items (order_id, menu_item_id, name, price, qty) VALUES (?, ?, ?, ?, ?)",
+            [orderId, item.id, name, price, item.qty],
+          );
+        }
+
+        await conn.commit();
+        return { ok: true, orderId };
+      } catch (error) {
+        await conn.rollback();
+        throw error;
+      } finally {
+        conn.release();
+      }
+    },
+  );
 
 export const updateOrderStatusInDb = createServerFn({ method: "POST" })
-  .inputValidator((data: { orderId: number; status: OrderStatus }) => data)
+  .validator((data: { orderId: number; status: OrderStatus }) => data)
   .handler(async ({ data }): Promise<{ ok: boolean }> => {
     if (!isMysqlConfigured()) return { ok: false };
+    if (!Number.isInteger(data.orderId) || data.orderId <= 0) {
+      throw new Error("Invalid order ID.");
+    }
+    if (!VALID_STATUSES.has(data.status)) {
+      throw new Error("Invalid order status.");
+    }
     const pool = getPool();
     await pool.query("UPDATE orders SET status = ? WHERE id = ?", [data.status, data.orderId]);
     return { ok: true };
   });
 
 export const createWaiterCallInDb = createServerFn({ method: "POST" })
-  .inputValidator((data: { tableId: string }) => data)
+  .validator((data: { tableId: string }) => data)
   .handler(async ({ data }): Promise<{ ok: boolean }> => {
     if (!isMysqlConfigured()) return { ok: false };
+    const tableId = assertTableId(data.tableId);
     const pool = getPool();
     const [existing] = await pool.query<WaiterCallRow[]>(
       "SELECT id, table_id FROM waiter_calls WHERE table_id = ? AND resolved = 0 LIMIT 1",
-      [data.tableId],
+      [tableId],
     );
     if (existing.length === 0) {
-      await pool.query("INSERT INTO waiter_calls (table_id, resolved) VALUES (?, 0)", [data.tableId]);
+      await pool.query("INSERT INTO waiter_calls (table_id, resolved) VALUES (?, 0)", [tableId]);
     }
     return { ok: true };
   });
 
 export const resolveWaiterCallInDb = createServerFn({ method: "POST" })
-  .inputValidator((data: { callId: number }) => data)
+  .validator((data: { callId: number }) => data)
   .handler(async ({ data }): Promise<{ ok: boolean }> => {
     if (!isMysqlConfigured()) return { ok: false };
+    if (!Number.isInteger(data.callId) || data.callId <= 0) {
+      throw new Error("Invalid waiter call ID.");
+    }
     const pool = getPool();
     await pool.query("UPDATE waiter_calls SET resolved = 1 WHERE id = ?", [data.callId]);
     return { ok: true };
   });
 
 export const markTablePaidInDb = createServerFn({ method: "POST" })
-  .inputValidator((data: { tableId: string }) => data)
+  .validator((data: { tableId: string }) => data)
   .handler(async ({ data }): Promise<{ ok: boolean }> => {
     if (!isMysqlConfigured()) return { ok: false };
+    const tableId = assertTableId(data.tableId);
     const pool = getPool();
-    await pool.query("UPDATE orders SET paid = 1 WHERE table_id = ? AND paid = 0", [data.tableId]);
+    await pool.query("UPDATE orders SET paid = 1 WHERE table_id = ? AND paid = 0", [tableId]);
     return { ok: true };
   });

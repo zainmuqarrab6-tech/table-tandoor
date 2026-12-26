@@ -1,4 +1,5 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { ClipboardList } from "lucide-react";
 import { PageHeader, cardClass } from "@/components/app-ui";
 import { Button } from "@/components/ui/button";
 import { useRestaurantSync } from "@/lib/use-restaurant-sync";
@@ -23,10 +24,29 @@ function KitchenPage() {
 
   return (
     <div className="min-h-screen bg-background">
-      <PageHeader title="Kitchen" wide />
+      <PageHeader
+        title="Kitchen"
+        wide
+        right={
+          <div className="flex items-center gap-2">
+            <span className="rounded-full bg-primary-foreground/15 px-3 py-1 text-xs font-medium">
+              {orders.length} {orders.length === 1 ? "order" : "orders"}
+            </span>
+            <Link
+              to="/reception"
+              className="hidden items-center gap-1.5 rounded-full border border-primary-foreground/50 px-3 py-1 text-sm font-medium sm:inline-flex"
+            >
+              <ClipboardList className="size-4" />
+              Reception
+            </Link>
+          </div>
+        }
+      />
       <main className="mx-auto max-w-5xl p-4 pb-10">
         {orders.length === 0 ? (
-          <p className={`${cardClass} p-8 text-center text-lg text-muted-foreground`}>No orders to cook.</p>
+          <p className={`${cardClass} p-8 text-center text-lg text-muted-foreground`}>
+            No orders to cook.
+          </p>
         ) : (
           <ul className="grid gap-4 md:grid-cols-2">
             {orders.map((o) => (

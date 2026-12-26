@@ -43,8 +43,8 @@ function QrCodesPage() {
             <div>
               <SectionTitle>Scan to open menu</SectionTitle>
               <p className="mt-1 text-sm text-muted-foreground">
-                Each QR code opens that table&apos;s menu directly. When the customer places an order, it goes straight
-                to Reception.
+                Each QR code opens that table&apos;s menu directly. When the customer places an
+                order, it goes straight to Reception.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -82,7 +82,9 @@ function QrCodesPage() {
                 key={t}
                 className={`${cardClass} flex flex-col items-center p-6 text-center print:break-inside-avoid print:border print:border-border print:shadow-none`}
               >
-                <p className="text-xs font-semibold uppercase tracking-wider text-primary">Table Tandoor</p>
+                <p className="text-xs font-semibold uppercase tracking-wider text-primary">
+                  Table Tandoor
+                </p>
                 <h2 className="mt-1 text-2xl font-bold text-foreground">Table {t}</h2>
                 <p className="mt-1 text-xs text-muted-foreground">Scan to view menu &amp; order</p>
 

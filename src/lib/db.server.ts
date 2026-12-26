@@ -4,23 +4,49 @@ import mysql, { type Pool } from "mysql2/promise";
 // instead of opening a brand new connection each time.
 let pool: Pool | null = null;
 
+function getMysqlConfig() {
+  const url = process.env["DATABASE_URL"]?.trim();
+  if (url) {
+    return { type: "url" as const, url };
+  }
+
+  const host = process.env["MYSQL_HOST"]?.trim();
+  const user = process.env["MYSQL_USER"]?.trim();
+  const database = process.env["MYSQL_DATABASE"]?.trim();
+  const port = Number(process.env["MYSQL_PORT"] ?? "3306");
+  const password = process.env["MYSQL_PASSWORD"] ?? "";
+
+  if (host && user && database) {
+    return {
+      type: "fields" as const,
+      host,
+      port: Number.isFinite(port) && port > 0 ? port : 3306,
+      user,
+      password,
+      database,
+    };
+  }
+
+  return null;
+}
+
 export function isMysqlConfigured(): boolean {
-  const url = process.env["DATABASE_URL"];
-  if (url && url.trim().length > 0) return true;
-  return Boolean(process.env["MYSQL_HOST"] && process.env["MYSQL_USER"] && process.env["MYSQL_DATABASE"]);
+  return getMysqlConfig() !== null;
 }
 
 export function getPool(): Pool {
-  if (!isMysqlConfigured()) {
-    throw new Error("MySQL is not configured. Copy .env.example to .env and set your MySQL credentials.");
+  const config = getMysqlConfig();
+  if (!config) {
+    throw new Error(
+      "MySQL is not configured. Copy .env.example to .env and set your MySQL credentials.",
+    );
   }
 
   if (pool) return pool;
 
-  const url = process.env["DATABASE_URL"]?.trim();
-  if (url) {
+  if (config.type === "url") {
     pool = mysql.createPool({
-      uri: url,
+      uri: config.url,
       waitForConnections: true,
       connectionLimit: 10,
       queueLimit: 0,
@@ -29,11 +55,11 @@ export function getPool(): Pool {
   }
 
   pool = mysql.createPool({
-    host: process.env["MYSQL_HOST"],
-    port: Number(process.env["MYSQL_PORT"] ?? "3306"),
-    user: process.env["MYSQL_USER"],
-    password: process.env["MYSQL_PASSWORD"] ?? "",
-    database: process.env["MYSQL_DATABASE"],
+    host: config.host,
+    port: config.port,
+    user: config.user,
+    password: config.password,
+    database: config.database,
     waitForConnections: true,
     connectionLimit: 10,
     queueLimit: 0,
