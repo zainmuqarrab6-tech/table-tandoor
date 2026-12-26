@@ -1,8 +1,16 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { BellRing, CheckCircle2, MessageSquareText, UtensilsCrossed } from "lucide-react";
-import { useState } from "react";
+import {
+  BellRing,
+  CheckCircle2,
+  MessageSquareText,
+  Search,
+  UtensilsCrossed,
+  X,
+} from "lucide-react";
+import { useEffect, useState } from "react";
 import { PageHeader, SectionTitle, StatusBadge, cardClass } from "@/components/app-ui";
 import { Button } from "@/components/ui/button";
+import { formatElapsed } from "@/lib/format-time";
 import { CATEGORIES, menuDisplay, type Category } from "@/lib/menu-display";
 import {
   STATUS_LABEL,
@@ -44,8 +52,15 @@ function TablePage() {
   const [cart, setCart] = useState<Record<string, number>>({});
   const [note, setNote] = useState("");
   const [tab, setTab] = useState<Category>("All");
+  const [query, setQuery] = useState("");
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [lastPlacedId, setLastPlacedId] = useState<number | null>(null);
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => window.clearInterval(id);
+  }, []);
 
   // Only show menu items that Admin has marked visible.
   const availableMenu = menu.filter((m) => m.available !== false);
@@ -62,9 +77,14 @@ function TablePage() {
   const change = (id: string, delta: number) =>
     setCart((c) => ({ ...c, [id]: Math.max(0, (c[id] ?? 0) + delta) }));
 
+  const searchTerm = query.trim().toLowerCase();
   const visibleMenu = availableMenu.filter((m) => {
     const itemCategory = m.category ?? menuDisplay(m.id).category;
-    return tab === "All" || itemCategory === tab;
+    const matchesTab = tab === "All" || itemCategory === tab;
+    if (!matchesTab) return false;
+    if (!searchTerm) return true;
+    const desc = (m.description ?? menuDisplay(m.id).description).toLowerCase();
+    return m.name.toLowerCase().includes(searchTerm) || desc.includes(searchTerm);
   });
   const cartCount = cartItems.reduce((sum, i) => sum + i.qty, 0);
   const hasCart = cartItems.length > 0;
@@ -75,28 +95,51 @@ function TablePage() {
       <PageHeader title={`Table ${tableId}`} hideHome />
 
       <div className="sticky top-0 z-10 border-b border-border bg-background">
-        <div
-          className="mx-auto flex max-w-md gap-2 overflow-x-auto px-4 py-3"
-          role="tablist"
-          aria-label="Menu categories"
-        >
-          {CATEGORIES.map((c) => (
-            <button
-              key={c}
-              type="button"
-              role="tab"
-              aria-selected={tab === c}
-              onClick={() => setTab(c)}
-              className={cn(
-                "shrink-0 cursor-pointer rounded-full px-4 py-2 text-sm font-medium",
-                tab === c
-                  ? "bg-primary text-primary-foreground"
-                  : "bg-card text-foreground shadow-card",
-              )}
-            >
-              {c}
-            </button>
-          ))}
+        <div className="mx-auto max-w-md space-y-2.5 px-4 py-3">
+          <div className="relative">
+            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search dishes..."
+              aria-label="Search menu"
+              className="h-10 w-full rounded-full border border-input bg-card pr-9 pl-9 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery("")}
+                aria-label="Clear search"
+                className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              >
+                <X className="size-4" />
+              </button>
+            )}
+          </div>
+          <div
+            className="flex gap-2 overflow-x-auto pb-0.5"
+            role="tablist"
+            aria-label="Menu categories"
+          >
+            {CATEGORIES.map((c) => (
+              <button
+                key={c}
+                type="button"
+                role="tab"
+                aria-selected={tab === c}
+                onClick={() => setTab(c)}
+                className={cn(
+                  "shrink-0 cursor-pointer rounded-full px-4 py-2 text-sm font-medium",
+                  tab === c
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-card text-foreground shadow-card",
+                )}
+              >
+                {c}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -263,7 +306,14 @@ function TablePage() {
                 return (
                   <li key={o.id} className={`${cardClass} p-4 text-sm`}>
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-foreground">Order #{o.id}</span>
+                      <div>
+                        <span className="font-semibold text-foreground">Order #{o.id}</span>
+                        {o.createdAt && (
+                          <span className="ml-2 text-xs text-muted-foreground">
+                            {formatElapsed(o.createdAt, nowMs)}
+                          </span>
+                        )}
+                      </div>
                       <StatusBadge status={o.status}>{STATUS_LABEL[o.status]}</StatusBadge>
                     </div>
                     {o.status !== "cancelled" && (

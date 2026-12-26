@@ -1,11 +1,13 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ClipboardList, LogOut, Volume2, VolumeX } from "lucide-react";
+import { ClipboardList, Clock, LogOut, RefreshCw, Volume2, VolumeX } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { PageHeader, cardClass } from "@/components/app-ui";
 import { StaffGate } from "@/components/staff-gate";
 import { Button } from "@/components/ui/button";
+import { elapsedMinutes, formatElapsed } from "@/lib/format-time";
 import { playAlertChime } from "@/lib/sound";
 import { useRestaurantSync } from "@/lib/use-restaurant-sync";
+import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/kitchen")({
   head: () => ({
@@ -41,9 +43,15 @@ function KitchenContent({
   canOpenReception: boolean;
   logout: () => void;
 }) {
-  const { state, setOrderStatus } = sync;
+  const { state, refresh, setOrderStatus } = sync;
   const orders = state.orders.filter((o) => o.status === "kitchen");
   const [soundOn, setSoundOn] = useState(true);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => window.clearInterval(id);
+  }, []);
 
   const prevCount = useRef<number | null>(null);
   useEffect(() => {
@@ -63,6 +71,14 @@ function KitchenContent({
             <span className="rounded-full bg-primary-foreground/15 px-3 py-1 text-xs font-medium">
               {orders.length} {orders.length === 1 ? "order" : "orders"}
             </span>
+            <button
+              type="button"
+              onClick={() => void refresh()}
+              aria-label="Refresh kitchen queue"
+              className="inline-flex cursor-pointer items-center rounded-full border border-primary-foreground/50 px-2.5 py-1 text-xs font-medium"
+            >
+              <RefreshCw className="size-4" />
+            </button>
             <button
               type="button"
               onClick={() => setSoundOn((v) => !v)}
@@ -98,36 +114,61 @@ function KitchenContent({
           </p>
         ) : (
           <ul className="grid gap-4 md:grid-cols-2">
-            {orders.map((o) => (
-              <li key={o.id} className={`${cardClass} flex flex-col border-t-8 border-primary p-5`}>
-                <div className="flex items-end justify-between gap-3">
-                  <div>
-                    <p className="text-sm font-medium text-muted-foreground">Table</p>
-                    <p className="text-5xl font-bold leading-none text-foreground">{o.tableId}</p>
-                  </div>
-                  <p className="text-lg font-semibold text-muted-foreground">Order #{o.id}</p>
-                </div>
-                <ul className="mt-4 flex-1 divide-y divide-border border-y border-border">
-                  {o.items.map((i) => (
-                    <li key={i.id} className="flex gap-3 py-3 text-2xl text-foreground">
-                      <span className="w-12 shrink-0 font-bold text-primary">{i.qty} ×</span>
-                      <span className="font-medium">{i.name}</span>
-                    </li>
-                  ))}
-                </ul>
-                {o.note && (
-                  <p className="mt-4 rounded-xl border border-primary/30 bg-accent px-4 py-2.5 text-base font-semibold text-accent-foreground">
-                    Note: {o.note}
-                  </p>
-                )}
-                <Button
-                  className="mt-5 h-16 w-full rounded-2xl text-2xl font-bold"
-                  onClick={() => void setOrderStatus(o.id, "ready")}
+            {orders.map((o) => {
+              const mins = elapsedMinutes(o.createdAt, nowMs);
+              const isDelayed = mins >= 10;
+              return (
+                <li
+                  key={o.id}
+                  className={cn(
+                    `${cardClass} flex flex-col border-t-8 p-5`,
+                    isDelayed ? "border-destructive" : "border-primary",
+                  )}
                 >
-                  Ready
-                </Button>
-              </li>
-            ))}
+                  <div className="flex items-end justify-between gap-3">
+                    <div>
+                      <p className="text-sm font-medium text-muted-foreground">Table</p>
+                      <p className="text-5xl font-bold leading-none text-foreground">{o.tableId}</p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-lg font-semibold text-muted-foreground">Order #{o.id}</p>
+                      {o.createdAt && (
+                        <p
+                          className={cn(
+                            "mt-1 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold",
+                            isDelayed
+                              ? "bg-destructive/15 text-destructive"
+                              : "bg-muted text-muted-foreground",
+                          )}
+                        >
+                          <Clock className="size-3" />
+                          {formatElapsed(o.createdAt, nowMs)}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  <ul className="mt-4 flex-1 divide-y divide-border border-y border-border">
+                    {o.items.map((i) => (
+                      <li key={i.id} className="flex gap-3 py-3 text-2xl text-foreground">
+                        <span className="w-12 shrink-0 font-bold text-primary">{i.qty} ×</span>
+                        <span className="font-medium">{i.name}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  {o.note && (
+                    <p className="mt-4 rounded-xl border border-primary/30 bg-accent px-4 py-2.5 text-base font-semibold text-accent-foreground">
+                      Note: {o.note}
+                    </p>
+                  )}
+                  <Button
+                    className="mt-5 h-16 w-full rounded-2xl text-2xl font-bold"
+                    onClick={() => void setOrderStatus(o.id, "ready")}
+                  >
+                    Ready
+                  </Button>
+                </li>
+              );
+            })}
           </ul>
         )}
       </main>

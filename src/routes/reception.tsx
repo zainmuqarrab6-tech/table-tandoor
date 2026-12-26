@@ -3,9 +3,11 @@ import {
   AlertTriangle,
   BellRing,
   ChefHat,
+  Clock,
   LogOut,
   Printer,
   QrCode,
+  RefreshCw,
   ShieldCheck,
   Volume2,
   VolumeX,
@@ -15,9 +17,11 @@ import { useEffect, useRef, useState } from "react";
 import { PageHeader, SectionTitle, StatusBadge, cardClass } from "@/components/app-ui";
 import { StaffGate } from "@/components/staff-gate";
 import { Button } from "@/components/ui/button";
-import { STATUS_LABEL, billTotal, money, orderTotal } from "@/lib/order-store";
+import { elapsedMinutes, formatElapsed } from "@/lib/format-time";
+import { STATUS_LABEL, billTotal, money, orderTotal, type OrderStatus } from "@/lib/order-store";
 import { playAlertChime } from "@/lib/sound";
 import { useRestaurantSync } from "@/lib/use-restaurant-sync";
+import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/reception")({
   head: () => ({
@@ -55,13 +59,24 @@ function ReceptionContent({
   isAdmin: boolean;
   logout: () => void;
 }) {
-  const { state, mode, error, setOrderStatus, dismissCall, markTablePaid } = sync;
+  const { state, mode, error, refresh, setOrderStatus, dismissCall, markTablePaid } = sync;
   const [soundOn, setSoundOn] = useState(true);
   const [printTableId, setPrintTableId] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState<"all" | Exclude<OrderStatus, "cancelled">>(
+    "all",
+  );
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => window.clearInterval(id);
+  }, []);
 
   const openOrders = [...state.orders]
     .filter((o) => !o.paid && o.status !== "cancelled")
     .sort((a, b) => STATUS_PRIORITY[a.status] - STATUS_PRIORITY[b.status] || a.id - b.id);
+  const filteredOrders =
+    statusFilter === "all" ? openOrders : openOrders.filter((o) => o.status === statusFilter);
   const tables = [...new Set(openOrders.map((o) => o.tableId))];
   const newCount = openOrders.filter((o) => o.status === "placed").length;
   const kitchenCount = openOrders.filter((o) => o.status === "kitchen").length;
@@ -109,6 +124,14 @@ function ReceptionContent({
                     ? "MySQL Error (Demo)"
                     : "Demo Mode"}
               </span>
+              <button
+                type="button"
+                onClick={() => void refresh()}
+                aria-label="Refresh orders"
+                className="inline-flex cursor-pointer items-center rounded-full border border-primary-foreground/50 px-2.5 py-1 text-xs font-medium"
+              >
+                <RefreshCw className="size-4" />
+              </button>
               <button
                 type="button"
                 onClick={() => setSoundOn((v) => !v)}
@@ -214,63 +237,114 @@ function ReceptionContent({
           </section>
 
           <section>
-            <SectionTitle>Orders</SectionTitle>
-            {openOrders.length === 0 ? (
-              <p className="mt-2 text-sm text-muted-foreground">No orders.</p>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <SectionTitle>Orders</SectionTitle>
+              <div className="flex flex-wrap gap-1.5">
+                {(
+                  [
+                    { id: "all", label: `All (${openOrders.length})` },
+                    { id: "placed", label: `New (${newCount})` },
+                    { id: "kitchen", label: `Kitchen (${kitchenCount})` },
+                    { id: "ready", label: `Ready (${readyCount})` },
+                  ] as const
+                ).map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setStatusFilter(f.id)}
+                    className={cn(
+                      "cursor-pointer rounded-full px-3 py-1 text-xs font-medium",
+                      statusFilter === f.id
+                        ? "bg-primary text-primary-foreground"
+                        : "bg-card text-foreground shadow-card hover:bg-accent",
+                    )}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {filteredOrders.length === 0 ? (
+              <p className="mt-2 text-sm text-muted-foreground">No orders in this view.</p>
             ) : (
               <ul className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {openOrders.map((o) => (
-                  <li key={o.id} className={`${cardClass} flex flex-col p-4`}>
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <p className="text-xs font-medium text-muted-foreground">Table</p>
-                        <p className="text-4xl font-bold leading-none text-foreground">
-                          {o.tableId}
-                        </p>
+                {filteredOrders.map((o) => {
+                  const mins = elapsedMinutes(o.createdAt, nowMs);
+                  const isDelayed = o.status !== "ready" && mins >= 10;
+                  return (
+                    <li
+                      key={o.id}
+                      className={cn(
+                        `${cardClass} flex flex-col p-4`,
+                        isDelayed && "ring-2 ring-destructive/60",
+                      )}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <p className="text-xs font-medium text-muted-foreground">Table</p>
+                          <p className="text-4xl font-bold leading-none text-foreground">
+                            {o.tableId}
+                          </p>
+                        </div>
+                        <StatusBadge status={o.status}>
+                          {o.status === "placed" ? "New" : STATUS_LABEL[o.status]}
+                        </StatusBadge>
                       </div>
-                      <StatusBadge status={o.status}>
-                        {o.status === "placed" ? "New" : STATUS_LABEL[o.status]}
-                      </StatusBadge>
-                    </div>
-                    <p className="mt-3 text-sm font-medium text-muted-foreground">Order #{o.id}</p>
-                    <p className="mt-1 flex-1 text-sm text-foreground">
-                      {o.items.map((i) => `${i.qty} × ${i.name}`).join(", ")}
-                    </p>
-                    {o.note && (
-                      <p className="mt-2 rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-accent-foreground">
-                        Note: {o.note}
+                      <div className="mt-3 flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                        <span className="text-sm font-medium">Order #{o.id}</span>
+                        {o.createdAt && (
+                          <span
+                            className={cn(
+                              "inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium",
+                              isDelayed
+                                ? "bg-destructive/15 text-destructive"
+                                : "bg-muted text-muted-foreground",
+                            )}
+                          >
+                            <Clock className="size-3" />
+                            {formatElapsed(o.createdAt, nowMs)}
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-1 flex-1 text-sm text-foreground">
+                        {o.items.map((i) => `${i.qty} × ${i.name}`).join(", ")}
                       </p>
-                    )}
-                    <p className="mt-3 text-lg font-semibold text-foreground">
-                      {money(orderTotal(o))}
-                    </p>
-                    <div className="mt-3 flex gap-2">
-                      {o.status === "placed" && (
-                        <Button
-                          className="h-11 flex-1"
-                          onClick={() => void setOrderStatus(o.id, "kitchen")}
-                        >
-                          Send to Kitchen
-                        </Button>
+                      {o.note && (
+                        <p className="mt-2 rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-accent-foreground">
+                          Note: {o.note}
+                        </p>
                       )}
-                      {(o.status === "placed" || o.status === "kitchen") && (
-                        <Button
-                          variant="outline"
-                          className="h-11 shrink-0 text-destructive hover:bg-destructive/10"
-                          aria-label={`Cancel order ${o.id}`}
-                          onClick={() => {
-                            if (window.confirm(`Cancel Order #${o.id} for Table ${o.tableId}?`)) {
-                              void setOrderStatus(o.id, "cancelled");
-                            }
-                          }}
-                        >
-                          <XCircle className="size-4" />
-                          Cancel
-                        </Button>
-                      )}
-                    </div>
-                  </li>
-                ))}
+                      <p className="mt-3 text-lg font-semibold text-foreground">
+                        {money(orderTotal(o))}
+                      </p>
+                      <div className="mt-3 flex gap-2">
+                        {o.status === "placed" && (
+                          <Button
+                            className="h-11 flex-1"
+                            onClick={() => void setOrderStatus(o.id, "kitchen")}
+                          >
+                            Send to Kitchen
+                          </Button>
+                        )}
+                        {(o.status === "placed" || o.status === "kitchen") && (
+                          <Button
+                            variant="outline"
+                            className="h-11 shrink-0 text-destructive hover:bg-destructive/10"
+                            aria-label={`Cancel order ${o.id}`}
+                            onClick={() => {
+                              if (window.confirm(`Cancel Order #${o.id} for Table ${o.tableId}?`)) {
+                                void setOrderStatus(o.id, "cancelled");
+                              }
+                            }}
+                          >
+                            <XCircle className="size-4" />
+                            Cancel
+                          </Button>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </section>

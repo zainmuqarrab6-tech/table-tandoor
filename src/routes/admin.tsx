@@ -3,9 +3,11 @@ import {
   BarChart3,
   ChefHat,
   ClipboardList,
+  Download,
   Eye,
   EyeOff,
   LogOut,
+  Pencil,
   Plus,
   QrCode,
   ShieldCheck,
@@ -18,11 +20,13 @@ import { useState } from "react";
 import { PageHeader, SectionTitle, StatusBadge, cardClass } from "@/components/app-ui";
 import { StaffGate } from "@/components/staff-gate";
 import { Button } from "@/components/ui/button";
+import { ordersToCsv } from "@/lib/format-time";
 import {
   STATUS_LABEL,
   money,
   orderTotal,
   type MenuCategory,
+  type MenuItem,
   type StaffRole,
 } from "@/lib/order-store";
 import { useRestaurantSync } from "@/lib/use-restaurant-sync";
@@ -74,7 +78,8 @@ function AdminContent({
 }) {
   const [tab, setTab] = useState<AdminTab>("menu");
 
-  // Menu form state
+  // Menu form state (supports both adding a new dish and editing an existing one)
+  const [editingDishId, setEditingDishId] = useState<string | null>(null);
   const [dishName, setDishName] = useState("");
   const [dishCategory, setDishCategory] = useState<MenuCategory>("Mains");
   const [dishPrice, setDishPrice] = useState("");
@@ -90,23 +95,50 @@ function AdminContent({
   const [newStaffPin, setNewStaffPin] = useState("");
   const [showPins, setShowPins] = useState(false);
 
-  const handleAddDish = async (e: React.FormEvent) => {
+  const startEditDish = (item: MenuItem) => {
+    setEditingDishId(item.id);
+    setDishName(item.name);
+    setDishCategory(item.category ?? "Mains");
+    setDishPrice(String(item.price));
+    setDishDesc(item.description ?? "");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const resetDishForm = () => {
+    setEditingDishId(null);
+    setDishName("");
+    setDishCategory("Mains");
+    setDishPrice("");
+    setDishDesc("");
+  };
+
+  const handleSaveDish = async (e: React.FormEvent) => {
     e.preventDefault();
     const name = dishName.trim();
     const price = Math.round(Number(dishPrice));
     if (!name || !Number.isFinite(price) || price <= 0) return;
-    const id = `m${Date.now().toString(36)}`;
+    const existing = editingDishId ? sync.menu.find((m) => m.id === editingDishId) : undefined;
+    const id = editingDishId ?? `m${Date.now().toString(36)}`;
     await sync.upsertMenuItem({
       id,
       name,
       category: dishCategory,
       price,
       description: dishDesc.trim(),
-      available: true,
+      available: existing?.available ?? true,
     });
-    setDishName("");
-    setDishPrice("");
-    setDishDesc("");
+    resetDishForm();
+  };
+
+  const handleExportCsv = () => {
+    const csv = ordersToCsv(sync.state.orders);
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `table-tandoor-sales-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   const handleAddTable = async (e: React.FormEvent) => {
@@ -218,12 +250,21 @@ function AdminContent({
         {tab === "menu" && (
           <>
             <section className={`${cardClass} p-5`}>
-              <SectionTitle>Add new dish</SectionTitle>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Control exactly what customers see when they scan a table QR code.
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <SectionTitle>{editingDishId ? "Edit dish" : "Add new dish"}</SectionTitle>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Control exactly what customers see when they scan a table QR code.
+                  </p>
+                </div>
+                {editingDishId && (
+                  <Button variant="outline" size="sm" onClick={resetDishForm}>
+                    Cancel edit
+                  </Button>
+                )}
+              </div>
               <form
-                onSubmit={handleAddDish}
+                onSubmit={handleSaveDish}
                 className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5"
               >
                 <input
@@ -259,7 +300,7 @@ function AdminContent({
                 />
                 <Button type="submit" className="h-10">
                   <Plus className="size-4" />
-                  Add Dish
+                  {editingDishId ? "Save Changes" : "Add Dish"}
                 </Button>
               </form>
             </section>
@@ -289,7 +330,15 @@ function AdminContent({
                         </p>
                         <p className="mt-1 font-semibold text-primary">{money(item.price)}</p>
                       </div>
-                      <div className="flex shrink-0 items-center gap-2">
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <Button
+                          size="icon-sm"
+                          variant="ghost"
+                          aria-label={`Edit ${item.name}`}
+                          onClick={() => startEditDish(item)}
+                        >
+                          <Pencil className="size-4" />
+                        </Button>
                         <Button
                           size="sm"
                           variant={isVisible ? "outline" : "default"}
@@ -525,7 +574,18 @@ function AdminContent({
             </section>
 
             <section className={`${cardClass} p-5`}>
-              <SectionTitle>Top selling dishes</SectionTitle>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <SectionTitle>Top selling dishes</SectionTitle>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={sync.state.orders.length === 0}
+                  onClick={handleExportCsv}
+                >
+                  <Download className="size-4" />
+                  Export CSV
+                </Button>
+              </div>
               {topDishes.length === 0 ? (
                 <p className="mt-2 text-sm text-muted-foreground">
                   No paid orders yet. Complete a table bill from Reception to see sales analytics.
