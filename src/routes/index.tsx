@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ChefHat, ClipboardList } from "lucide-react";
+import { ChefHat, ClipboardList, QrCode } from "lucide-react";
 import { cardClass } from "@/components/app-ui";
 
 export const Route = createFileRoute("/")({
@@ -55,6 +55,13 @@ function Index() {
             <span>
               <span className="block font-semibold text-foreground">Kitchen</span>
               <span className="block text-sm text-muted-foreground">Orders to cook</span>
+            </span>
+          </Link>
+          <Link to="/qr" className={`${cardClass} flex items-center gap-3 p-4 hover:bg-accent`}>
+            <QrCode className="size-6 shrink-0 text-primary" />
+            <span>
+              <span className="block font-semibold text-foreground">Table QR Codes</span>
+              <span className="block text-sm text-muted-foreground">Scan or print QR codes for tables</span>
             </span>
           </Link>
         </nav>

@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { PageHeader, cardClass } from "@/components/app-ui";
 import { Button } from "@/components/ui/button";
-import { setOrderStatus, useRestaurant } from "@/lib/order-store";
+import { useRestaurantSync } from "@/lib/use-restaurant-sync";
 
 export const Route = createFileRoute("/kitchen")({
   head: () => ({
@@ -18,7 +18,7 @@ export const Route = createFileRoute("/kitchen")({
 });
 
 function KitchenPage() {
-  const state = useRestaurant();
+  const { state, setOrderStatus } = useRestaurantSync();
   const orders = state.orders.filter((o) => o.status === "kitchen");
 
   return (
@@ -48,7 +48,7 @@ function KitchenPage() {
                 </ul>
                 <Button
                   className="mt-5 h-16 w-full rounded-2xl text-2xl font-bold"
-                  onClick={() => setOrderStatus(o.id, "ready")}
+                  onClick={() => void setOrderStatus(o.id, "ready")}
                 >
                   Ready
                 </Button>

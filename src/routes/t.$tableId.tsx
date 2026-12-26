@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { BellRing } from "lucide-react";
+import { BellRing, CheckCircle2 } from "lucide-react";
 import { PageHeader, SectionTitle, StatusBadge, cardClass } from "@/components/app-ui";
 import { CATEGORIES, menuDisplay, type Category } from "@/lib/menu-display";
 import { cn } from "@/lib/utils";
@@ -9,14 +9,12 @@ import {
   MENU,
   STATUS_LABEL,
   billTotal,
-  callWaiter,
   money,
   orderTotal,
-  placeOrder,
-  useRestaurant,
   type OrderItem,
   type OrderStatus,
 } from "@/lib/order-store";
+import { useRestaurantSync } from "@/lib/use-restaurant-sync";
 
 const STEPS: { status: OrderStatus; label: string }[] = [
   { status: "placed", label: "Order placed" },
@@ -40,9 +38,10 @@ export const Route = createFileRoute("/t/$tableId")({
 
 function TablePage() {
   const { tableId } = Route.useParams();
-  const state = useRestaurant();
+  const { state, placeOrder, callWaiter } = useRestaurantSync();
   const [cart, setCart] = useState<Record<string, number>>({});
   const [tab, setTab] = useState<Category>("All");
+  const [lastPlacedId, setLastPlacedId] = useState<number | null>(null);
 
   const cartItems: OrderItem[] = MENU.flatMap((m) => {
     const qty = cart[m.id] ?? 0;
@@ -84,6 +83,35 @@ function TablePage() {
       </div>
 
       <main className={cn("mx-auto max-w-md space-y-8 p-4", hasCart ? "pb-44" : "pb-24")}>
+        {lastPlacedId !== null && (
+          <div
+            role="status"
+            className="flex items-start gap-3 rounded-2xl border border-status-ready/40 bg-status-ready/10 p-4 text-sm text-foreground"
+          >
+            <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-status-ready" />
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold">Order #{lastPlacedId} sent to reception!</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Staff at reception will review it and send it to the kitchen shortly.
+              </p>
+              <a
+                href="#your-orders"
+                className="mt-2 inline-block text-xs font-semibold text-primary underline underline-offset-2"
+              >
+                Track order status
+              </a>
+            </div>
+            <button
+              type="button"
+              onClick={() => setLastPlacedId(null)}
+              className="text-xs font-medium text-muted-foreground hover:text-foreground"
+              aria-label="Dismiss confirmation"
+            >
+              Close
+            </button>
+          </div>
+        )}
+
         <section>
           <SectionTitle>Menu</SectionTitle>
           <ul className="mt-3 space-y-3">
@@ -148,7 +176,7 @@ function TablePage() {
           )}
         </section>
 
-        <section>
+        <section id="your-orders">
           <SectionTitle>Your orders</SectionTitle>
           {myOrders.length === 0 ? (
             <p className="mt-2 text-sm text-muted-foreground">No orders yet.</p>
@@ -235,7 +263,7 @@ function TablePage() {
             className="pointer-events-auto h-12 rounded-full px-5 shadow-card disabled:opacity-100"
             variant={waiterCalled ? "secondary" : "default"}
             disabled={waiterCalled}
-            onClick={() => callWaiter(tableId)}
+            onClick={() => void callWaiter(tableId)}
           >
             <BellRing />
             {waiterCalled ? "Waiter is on the way" : "Call Waiter"}
@@ -257,9 +285,13 @@ function TablePage() {
             </div>
             <Button
               className="h-12 shrink-0 rounded-full px-6 text-base font-semibold"
-              onClick={() => {
-                placeOrder(tableId, cartItems);
+              onClick={async () => {
+                const id = await placeOrder(tableId, cartItems);
                 setCart({});
+                if (id !== null) {
+                  setLastPlacedId(id);
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }
               }}
             >
               Place Order

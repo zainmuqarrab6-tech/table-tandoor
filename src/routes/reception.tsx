@@ -1,17 +1,14 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { BellRing } from "lucide-react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { BellRing, QrCode } from "lucide-react";
 import { PageHeader, SectionTitle, StatusBadge, cardClass } from "@/components/app-ui";
 import { Button } from "@/components/ui/button";
 import {
   STATUS_LABEL,
   billTotal,
-  dismissCall,
-  markTablePaid,
   money,
   orderTotal,
-  setOrderStatus,
-  useRestaurant,
 } from "@/lib/order-store";
+import { useRestaurantSync } from "@/lib/use-restaurant-sync";
 
 export const Route = createFileRoute("/reception")({
   head: () => ({
@@ -28,13 +25,37 @@ export const Route = createFileRoute("/reception")({
 });
 
 function ReceptionPage() {
-  const state = useRestaurant();
+  const { state, mode, error, setOrderStatus, dismissCall, markTablePaid } = useRestaurantSync();
   const openOrders = state.orders.filter((o) => !o.paid);
   const tables = [...new Set(openOrders.map((o) => o.tableId))];
 
   return (
     <div className="min-h-screen bg-background">
-      <PageHeader title="Reception" wide />
+      <PageHeader
+        title="Reception"
+        wide
+        right={
+          <div className="flex items-center gap-2">
+            <span
+              className="hidden rounded-full bg-primary-foreground/15 px-3 py-1 text-xs font-medium sm:inline-block"
+              title={error ?? undefined}
+            >
+              {mode === "mysql"
+                ? "MySQL Live"
+                : mode === "error"
+                  ? "MySQL Error (Demo)"
+                  : "Demo Mode"}
+            </span>
+            <Link
+              to="/qr"
+              className="inline-flex items-center gap-1.5 rounded-full border border-primary-foreground/50 px-3 py-1 text-sm font-medium"
+            >
+              <QrCode className="size-4" />
+              QR Codes
+            </Link>
+          </div>
+        }
+      />
       <main className="mx-auto max-w-5xl space-y-8 p-4 pb-10">
         <section>
           <SectionTitle>Waiter calls</SectionTitle>
@@ -51,7 +72,7 @@ function ReceptionPage() {
                   <span className="min-w-0 flex-1 text-lg font-semibold text-foreground">
                     Table {c.tableId} is calling a waiter
                   </span>
-                  <Button variant="destructive" className="shrink-0" onClick={() => dismissCall(c.id)}>
+                  <Button variant="destructive" className="shrink-0" onClick={() => void dismissCall(c.id)}>
                     Done
                   </Button>
                 </li>
@@ -85,7 +106,7 @@ function ReceptionPage() {
                   </p>
                   <p className="mt-3 text-lg font-semibold text-foreground">{money(orderTotal(o))}</p>
                   {o.status === "placed" && (
-                    <Button className="mt-3 h-11 w-full" onClick={() => setOrderStatus(o.id, "kitchen")}>
+                    <Button className="mt-3 h-11 w-full" onClick={() => void setOrderStatus(o.id, "kitchen")}>
                       Send to Kitchen
                     </Button>
                   )}
@@ -107,7 +128,7 @@ function ReceptionPage() {
                   <p className="text-2xl font-bold text-foreground">
                     Table {t}: {money(billTotal(state.orders, t))}
                   </p>
-                  <Button className="mt-3 h-11 w-full" onClick={() => markTablePaid(t)}>
+                  <Button className="mt-3 h-11 w-full" onClick={() => void markTablePaid(t)}>
                     Mark Paid
                   </Button>
                 </li>

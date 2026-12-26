@@ -93,13 +93,18 @@ export function useRestaurant(): State {
   return useSyncExternalStore(subscribe, read, () => EMPTY);
 }
 
-export function placeOrder(tableId: string, items: OrderItem[]) {
-  if (items.length === 0) return;
-  update((s) => ({
-    ...s,
-    nextId: s.nextId + 1,
-    orders: [...s.orders, { id: s.nextId, tableId, items, status: "placed", paid: false }],
-  }));
+export function placeOrder(tableId: string, items: OrderItem[]): number | null {
+  if (items.length === 0) return null;
+  let createdId = 0;
+  update((s) => {
+    createdId = s.nextId;
+    return {
+      ...s,
+      nextId: s.nextId + 1,
+      orders: [...s.orders, { id: s.nextId, tableId, items, status: "placed", paid: false }],
+    };
+  });
+  return createdId;
 }
 
 export function setOrderStatus(orderId: number, status: OrderStatus) {
