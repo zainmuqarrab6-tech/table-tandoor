@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AdminRouteImport } from './routes/admin'
 import { Route as KitchenRouteImport } from './routes/kitchen'
 import { Route as QrRouteImport } from './routes/qr'
 import { Route as ReceptionRouteImport } from './routes/reception'
@@ -18,6 +19,11 @@ import { Route as TTableIdRouteImport } from './routes/t.$tableId'
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminRoute = AdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
   getParentRoute: () => rootRouteImport,
 } as any)
 const KitchenRoute = KitchenRouteImport.update({
@@ -43,6 +49,7 @@ const TTableIdRoute = TTableIdRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/admin': typeof AdminRoute
   '/kitchen': typeof KitchenRoute
   '/qr': typeof QrRoute
   '/reception': typeof ReceptionRoute
@@ -50,6 +57,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/admin': typeof AdminRoute
   '/kitchen': typeof KitchenRoute
   '/qr': typeof QrRoute
   '/reception': typeof ReceptionRoute
@@ -58,6 +66,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/admin': typeof AdminRoute
   '/kitchen': typeof KitchenRoute
   '/qr': typeof QrRoute
   '/reception': typeof ReceptionRoute
@@ -65,14 +74,22 @@ export interface FileRoutesById {
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/kitchen' | '/qr' | '/reception' | '/t/$tableId'
+  fullPaths: '/' | '/admin' | '/kitchen' | '/qr' | '/reception' | '/t/$tableId'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/kitchen' | '/qr' | '/reception' | '/t/$tableId'
-  id: '__root__' | '/' | '/kitchen' | '/qr' | '/reception' | '/t/$tableId'
+  to: '/' | '/admin' | '/kitchen' | '/qr' | '/reception' | '/t/$tableId'
+  id:
+    | '__root__'
+    | '/'
+    | '/admin'
+    | '/kitchen'
+    | '/qr'
+    | '/reception'
+    | '/t/$tableId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AdminRoute: typeof AdminRoute
   KitchenRoute: typeof KitchenRoute
   QrRoute: typeof QrRoute
   ReceptionRoute: typeof ReceptionRoute
@@ -86,6 +103,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin': {
+      id: '/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AdminRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/kitchen': {
@@ -121,6 +145,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AdminRoute: AdminRoute,
   KitchenRoute: KitchenRoute,
   QrRoute: QrRoute,
   ReceptionRoute: ReceptionRoute,

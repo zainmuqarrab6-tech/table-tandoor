@@ -1,7 +1,10 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ClipboardList } from "lucide-react";
+import { ClipboardList, LogOut, Volume2, VolumeX } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { PageHeader, cardClass } from "@/components/app-ui";
+import { StaffGate } from "@/components/staff-gate";
 import { Button } from "@/components/ui/button";
+import { playAlertChime } from "@/lib/sound";
 import { useRestaurantSync } from "@/lib/use-restaurant-sync";
 
 export const Route = createFileRoute("/kitchen")({
@@ -19,8 +22,36 @@ export const Route = createFileRoute("/kitchen")({
 });
 
 function KitchenPage() {
-  const { state, setOrderStatus } = useRestaurantSync();
+  const sync = useRestaurantSync();
+  return (
+    <StaffGate allowedRoles={["kitchen"]} staff={sync.staff} title="Kitchen">
+      {(session, logout) => (
+        <KitchenContent sync={sync} canOpenReception={session.role === "admin"} logout={logout} />
+      )}
+    </StaffGate>
+  );
+}
+
+function KitchenContent({
+  sync,
+  canOpenReception,
+  logout,
+}: {
+  sync: ReturnType<typeof useRestaurantSync>;
+  canOpenReception: boolean;
+  logout: () => void;
+}) {
+  const { state, setOrderStatus } = sync;
   const orders = state.orders.filter((o) => o.status === "kitchen");
+  const [soundOn, setSoundOn] = useState(true);
+
+  const prevCount = useRef<number | null>(null);
+  useEffect(() => {
+    if (prevCount.current !== null && orders.length > prevCount.current && soundOn) {
+      playAlertChime("order");
+    }
+    prevCount.current = orders.length;
+  }, [orders.length, soundOn]);
 
   return (
     <div className="min-h-screen bg-background">
@@ -32,13 +63,31 @@ function KitchenPage() {
             <span className="rounded-full bg-primary-foreground/15 px-3 py-1 text-xs font-medium">
               {orders.length} {orders.length === 1 ? "order" : "orders"}
             </span>
-            <Link
-              to="/reception"
-              className="hidden items-center gap-1.5 rounded-full border border-primary-foreground/50 px-3 py-1 text-sm font-medium sm:inline-flex"
+            <button
+              type="button"
+              onClick={() => setSoundOn((v) => !v)}
+              aria-label={soundOn ? "Mute sound alerts" : "Unmute sound alerts"}
+              className="inline-flex cursor-pointer items-center rounded-full border border-primary-foreground/50 px-2.5 py-1 text-xs font-medium"
             >
-              <ClipboardList className="size-4" />
-              Reception
-            </Link>
+              {soundOn ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
+            </button>
+            {canOpenReception && (
+              <Link
+                to="/reception"
+                className="hidden items-center gap-1.5 rounded-full border border-primary-foreground/50 px-3 py-1 text-sm font-medium sm:inline-flex"
+              >
+                <ClipboardList className="size-4" />
+                Reception
+              </Link>
+            )}
+            <button
+              type="button"
+              onClick={logout}
+              className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-primary-foreground/50 px-3 py-1 text-sm font-medium"
+            >
+              <LogOut className="size-4" />
+              Lock
+            </button>
           </div>
         }
       />
@@ -66,6 +115,11 @@ function KitchenPage() {
                     </li>
                   ))}
                 </ul>
+                {o.note && (
+                  <p className="mt-4 rounded-xl border border-primary/30 bg-accent px-4 py-2.5 text-base font-semibold text-accent-foreground">
+                    Note: {o.note}
+                  </p>
+                )}
                 <Button
                   className="mt-5 h-16 w-full rounded-2xl text-2xl font-bold"
                   onClick={() => void setOrderStatus(o.id, "ready")}

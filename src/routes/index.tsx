@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ChefHat, ClipboardList, QrCode } from "lucide-react";
+import { ChefHat, ClipboardList, QrCode, ShieldCheck } from "lucide-react";
 import { cardClass } from "@/components/app-ui";
+import { useRestaurantSync } from "@/lib/use-restaurant-sync";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -23,6 +24,9 @@ export const Route = createFileRoute("/")({
 });
 
 function Index() {
+  const { tables } = useRestaurantSync();
+  const activeTables = tables.filter((t) => t.active);
+
   return (
     <div className="min-h-screen bg-background">
       <header className="bg-primary text-primary-foreground">
@@ -34,21 +38,34 @@ function Index() {
       <main className="mx-auto max-w-md p-4">
         <h2 className="text-lg font-semibold text-foreground">Customer tables</h2>
         <nav className="mt-3 grid grid-cols-3 gap-3">
-          {["1", "2", "3"].map((t) => (
+          {activeTables.map((t) => (
             <Link
-              key={t}
+              key={t.id}
               to="/t/$tableId"
-              params={{ tableId: t }}
-              aria-label={`Table ${t} (customer)`}
+              params={{ tableId: t.id }}
+              aria-label={`${t.label} (customer)`}
               className={`${cardClass} p-4 text-center hover:bg-accent`}
             >
               <span className="block text-xs font-medium text-muted-foreground">Table</span>
-              <span className="block text-3xl font-bold text-primary">{t}</span>
+              <span className="block text-3xl font-bold text-primary">{t.id}</span>
             </Link>
           ))}
         </nav>
-        <h2 className="mt-6 text-lg font-semibold text-foreground">Staff</h2>
+
+        <h2 className="mt-6 text-lg font-semibold text-foreground">Staff &amp; Admin Portal</h2>
         <nav className="mt-3 space-y-3">
+          <Link
+            to="/admin"
+            className={`${cardClass} flex items-center gap-3 border border-primary/20 p-4 hover:bg-accent`}
+          >
+            <ShieldCheck className="size-6 shrink-0 text-primary" />
+            <span>
+              <span className="block font-semibold text-foreground">Admin Portal</span>
+              <span className="block text-sm text-muted-foreground">
+                Manage staff, menu visibility, tables &amp; sales
+              </span>
+            </span>
+          </Link>
           <Link
             to="/reception"
             className={`${cardClass} flex items-center gap-3 p-4 hover:bg-accent`}

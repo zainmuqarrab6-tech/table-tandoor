@@ -1,12 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { BellRing, CheckCircle2, UtensilsCrossed } from "lucide-react";
-import { PageHeader, SectionTitle, StatusBadge, cardClass } from "@/components/app-ui";
-import { CATEGORIES, menuDisplay, type Category } from "@/lib/menu-display";
-import { cn } from "@/lib/utils";
+import { BellRing, CheckCircle2, MessageSquareText, UtensilsCrossed } from "lucide-react";
 import { useState } from "react";
+import { PageHeader, SectionTitle, StatusBadge, cardClass } from "@/components/app-ui";
 import { Button } from "@/components/ui/button";
+import { CATEGORIES, menuDisplay, type Category } from "@/lib/menu-display";
 import {
-  MENU,
   STATUS_LABEL,
   billTotal,
   money,
@@ -15,6 +13,7 @@ import {
   type OrderStatus,
 } from "@/lib/order-store";
 import { useRestaurantSync } from "@/lib/use-restaurant-sync";
+import { cn } from "@/lib/utils";
 
 const STEPS: { status: OrderStatus; label: string }[] = [
   { status: "placed", label: "Order placed" },
@@ -41,30 +40,39 @@ export const Route = createFileRoute("/t/$tableId")({
 
 function TablePage() {
   const { tableId } = Route.useParams();
-  const { state, placeOrder, callWaiter } = useRestaurantSync();
+  const { state, menu, placeOrder, callWaiter } = useRestaurantSync();
   const [cart, setCart] = useState<Record<string, number>>({});
+  const [note, setNote] = useState("");
   const [tab, setTab] = useState<Category>("All");
   const [lastPlacedId, setLastPlacedId] = useState<number | null>(null);
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
 
-  const cartItems: OrderItem[] = MENU.flatMap((m) => {
+  // Only show menu items that Admin has marked visible.
+  const availableMenu = menu.filter((m) => m.available !== false);
+
+  const cartItems: OrderItem[] = availableMenu.flatMap((m) => {
     const qty = cart[m.id] ?? 0;
-    return qty > 0 ? [{ ...m, qty }] : [];
+    return qty > 0 ? [{ id: m.id, name: m.name, price: m.price, qty }] : [];
   });
   const cartTotal = cartItems.reduce((sum, i) => sum + i.price * i.qty, 0);
   const myOrders = state.orders.filter((o) => o.tableId === tableId && !o.paid);
+  const billOrders = myOrders.filter((o) => o.status !== "cancelled");
   const waiterCalled = state.calls.some((c) => c.tableId === tableId);
 
   const change = (id: string, delta: number) =>
     setCart((c) => ({ ...c, [id]: Math.max(0, (c[id] ?? 0) + delta) }));
 
-  const visibleMenu = MENU.filter((m) => tab === "All" || menuDisplay(m.id).category === tab);
+  const visibleMenu = availableMenu.filter((m) => {
+    const itemCategory = m.category ?? menuDisplay(m.id).category;
+    return tab === "All" || itemCategory === tab;
+  });
   const cartCount = cartItems.reduce((sum, i) => sum + i.qty, 0);
   const hasCart = cartItems.length > 0;
 
   return (
     <div className="min-h-screen bg-background">
-      <PageHeader title={`Table ${tableId}`} />
+      {/* Customer view intentionally hides navigation links to Staff / Admin Portal. */}
+      <PageHeader title={`Table ${tableId}`} hideHome />
 
       <div className="sticky top-0 z-10 border-b border-border bg-background">
         <div
@@ -124,79 +132,86 @@ function TablePage() {
 
         <section>
           <SectionTitle>Menu</SectionTitle>
-          <ul className="mt-3 space-y-3">
-            {visibleMenu.map((m, index) => {
-              const qty = cart[m.id] ?? 0;
-              const d = menuDisplay(m.id);
-              return (
-                <li key={m.id} className={`${cardClass} flex gap-3 p-3`}>
-                  {brokenImages[m.id] ? (
-                    <div
-                      aria-label={m.name}
-                      className="flex size-24 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-foreground"
-                    >
-                      <UtensilsCrossed className="size-8 opacity-75" />
-                    </div>
-                  ) : (
-                    <img
-                      src={d.image}
-                      alt={m.name}
-                      width={96}
-                      height={96}
-                      {...(index > 2 ? { loading: "lazy" as const } : {})}
-                      onError={() =>
-                        setBrokenImages((prev) => ({
-                          ...prev,
-                          [m.id]: true,
-                        }))
-                      }
-                      className="size-24 shrink-0 rounded-xl bg-muted object-cover"
-                    />
-                  )}
-                  <div className="flex min-w-0 flex-1 flex-col">
-                    <p className="truncate font-semibold text-foreground">{m.name}</p>
-                    <p className="text-xs text-muted-foreground">{d.description}</p>
-                    <div className="mt-auto flex items-center justify-between gap-2 pt-2">
-                      <p className="font-semibold text-primary">{money(m.price)}</p>
-                      {qty === 0 ? (
-                        <Button
-                          size="sm"
-                          className="shrink-0 rounded-full px-5"
-                          onClick={() => change(m.id, 1)}
-                          aria-label={`Add ${m.name}`}
-                        >
-                          Add
-                        </Button>
-                      ) : (
-                        <div className="flex shrink-0 items-center gap-2">
+          {visibleMenu.length === 0 ? (
+            <p className="mt-3 text-sm text-muted-foreground">
+              No items available in this category right now.
+            </p>
+          ) : (
+            <ul className="mt-3 space-y-3">
+              {visibleMenu.map((m, index) => {
+                const qty = cart[m.id] ?? 0;
+                const d = menuDisplay(m.id);
+                const desc = m.description ?? d.description;
+                return (
+                  <li key={m.id} className={`${cardClass} flex gap-3 p-3`}>
+                    {brokenImages[m.id] ? (
+                      <div
+                        aria-label={m.name}
+                        className="flex size-24 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-foreground"
+                      >
+                        <UtensilsCrossed className="size-8 opacity-75" />
+                      </div>
+                    ) : (
+                      <img
+                        src={d.image}
+                        alt={m.name}
+                        width={96}
+                        height={96}
+                        {...(index > 2 ? { loading: "lazy" as const } : {})}
+                        onError={() =>
+                          setBrokenImages((prev) => ({
+                            ...prev,
+                            [m.id]: true,
+                          }))
+                        }
+                        className="size-24 shrink-0 rounded-xl bg-muted object-cover"
+                      />
+                    )}
+                    <div className="flex min-w-0 flex-1 flex-col">
+                      <p className="truncate font-semibold text-foreground">{m.name}</p>
+                      <p className="text-xs text-muted-foreground">{desc}</p>
+                      <div className="mt-auto flex items-center justify-between gap-2 pt-2">
+                        <p className="font-semibold text-primary">{money(m.price)}</p>
+                        {qty === 0 ? (
                           <Button
-                            size="icon-sm"
-                            variant="outline"
-                            className="rounded-full"
-                            onClick={() => change(m.id, -1)}
-                            aria-label={`Remove one ${m.name}`}
-                          >
-                            −
-                          </Button>
-                          <span className="w-5 text-center font-semibold text-foreground">
-                            {qty}
-                          </span>
-                          <Button
-                            size="icon-sm"
-                            className="rounded-full"
+                            size="sm"
+                            className="shrink-0 rounded-full px-5"
                             onClick={() => change(m.id, 1)}
-                            aria-label={`Add one ${m.name}`}
+                            aria-label={`Add ${m.name}`}
                           >
-                            +
+                            Add
                           </Button>
-                        </div>
-                      )}
+                        ) : (
+                          <div className="flex shrink-0 items-center gap-2">
+                            <Button
+                              size="icon-sm"
+                              variant="outline"
+                              className="rounded-full"
+                              onClick={() => change(m.id, -1)}
+                              aria-label={`Remove one ${m.name}`}
+                            >
+                              −
+                            </Button>
+                            <span className="w-5 text-center font-semibold text-foreground">
+                              {qty}
+                            </span>
+                            <Button
+                              size="icon-sm"
+                              className="rounded-full"
+                              onClick={() => change(m.id, 1)}
+                              aria-label={`Add one ${m.name}`}
+                            >
+                              +
+                            </Button>
+                          </div>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </section>
 
         <section>
@@ -204,7 +219,7 @@ function TablePage() {
           {!hasCart ? (
             <p className="mt-2 text-sm text-muted-foreground">Your cart is empty.</p>
           ) : (
-            <div className={`${cardClass} mt-3 p-4`}>
+            <div className={`${cardClass} mt-3 space-y-4 p-4`}>
               <ul className="space-y-2 text-sm text-foreground">
                 {cartItems.map((i) => (
                   <li key={i.id} className="flex justify-between gap-2">
@@ -215,6 +230,24 @@ function TablePage() {
                   </li>
                 ))}
               </ul>
+              <div className="space-y-1.5 border-t border-border pt-3">
+                <label
+                  htmlFor="order-note"
+                  className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"
+                >
+                  <MessageSquareText className="size-3.5" />
+                  Special instructions (optional)
+                </label>
+                <input
+                  id="order-note"
+                  type="text"
+                  maxLength={200}
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  placeholder="e.g. less spicy, no onions, extra raita"
+                  className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                />
+              </div>
             </div>
           )}
         </section>
@@ -233,45 +266,54 @@ function TablePage() {
                       <span className="font-semibold text-foreground">Order #{o.id}</span>
                       <StatusBadge status={o.status}>{STATUS_LABEL[o.status]}</StatusBadge>
                     </div>
-                    <ol className="mt-4 grid grid-cols-3">
-                      {STEPS.map((s, i) => (
-                        <li
-                          key={s.status}
-                          className="relative flex flex-col items-center text-center"
-                        >
-                          {i > 0 && (
+                    {o.status !== "cancelled" && (
+                      <ol className="mt-4 grid grid-cols-3">
+                        {STEPS.map((s, i) => (
+                          <li
+                            key={s.status}
+                            className="relative flex flex-col items-center text-center"
+                          >
+                            {i > 0 && (
+                              <span
+                                className={cn(
+                                  "absolute top-4 right-[calc(50%_+_1rem)] h-0.5 w-[calc(100%_-_2rem)] -translate-y-1/2",
+                                  i <= step ? "bg-primary" : "bg-border",
+                                )}
+                              />
+                            )}
                             <span
                               className={cn(
-                                "absolute top-4 right-[calc(50%_+_1rem)] h-0.5 w-[calc(100%_-_2rem)] -translate-y-1/2",
-                                i <= step ? "bg-primary" : "bg-border",
+                                "relative flex size-8 items-center justify-center rounded-full text-sm font-semibold",
+                                i <= step
+                                  ? "bg-primary text-primary-foreground"
+                                  : "bg-muted text-muted-foreground",
                               )}
-                            />
-                          )}
-                          <span
-                            className={cn(
-                              "relative flex size-8 items-center justify-center rounded-full text-sm font-semibold",
-                              i <= step
-                                ? "bg-primary text-primary-foreground"
-                                : "bg-muted text-muted-foreground",
-                            )}
-                          >
-                            {i + 1}
-                          </span>
-                          <span
-                            className={cn(
-                              "mt-1 text-xs",
-                              i <= step ? "font-semibold text-foreground" : "text-muted-foreground",
-                            )}
-                          >
-                            {s.label}
-                          </span>
-                        </li>
-                      ))}
-                    </ol>
+                            >
+                              {i + 1}
+                            </span>
+                            <span
+                              className={cn(
+                                "mt-1 text-xs",
+                                i <= step
+                                  ? "font-semibold text-foreground"
+                                  : "text-muted-foreground",
+                              )}
+                            >
+                              {s.label}
+                            </span>
+                          </li>
+                        ))}
+                      </ol>
+                    )}
                     <p className="mt-4 text-muted-foreground">
                       {o.items.map((i) => `${i.qty} × ${i.name}`).join(", ")}
                     </p>
-                    <p className="mt-1 font-semibold text-foreground">{money(orderTotal(o))}</p>
+                    {o.note && (
+                      <p className="mt-2 rounded-lg bg-muted px-3 py-1.5 text-xs text-foreground">
+                        <strong>Note:</strong> {o.note}
+                      </p>
+                    )}
+                    <p className="mt-2 font-semibold text-foreground">{money(orderTotal(o))}</p>
                   </li>
                 );
               })}
@@ -285,10 +327,10 @@ function TablePage() {
             <p className="text-center text-lg font-bold text-foreground">Table Tandoor</p>
             <p className="text-center text-xs text-muted-foreground">Table {tableId}</p>
             <ul className="mt-4 space-y-2 border-y border-dashed border-input py-4 text-sm text-foreground">
-              {myOrders.length === 0 && (
+              {billOrders.length === 0 && (
                 <li className="text-center text-muted-foreground">Nothing to pay yet.</li>
               )}
-              {myOrders.flatMap((o) =>
+              {billOrders.flatMap((o) =>
                 o.items.map((i) => (
                   <li key={`${o.id}-${i.id}`} className="flex justify-between gap-2">
                     <span>
@@ -341,8 +383,9 @@ function TablePage() {
             <Button
               className="h-12 shrink-0 rounded-full px-6 text-base font-semibold"
               onClick={async () => {
-                const id = await placeOrder(tableId, cartItems);
+                const id = await placeOrder(tableId, cartItems, note);
                 setCart({});
+                setNote("");
                 if (id !== null) {
                   setLastPlacedId(id);
                   window.scrollTo({ top: 0, behavior: "smooth" });

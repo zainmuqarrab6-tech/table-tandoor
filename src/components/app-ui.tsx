@@ -7,10 +7,12 @@ export function PageHeader({
   title,
   right,
   wide,
+  hideHome,
 }: {
   title: string;
   right?: ReactNode;
   wide?: boolean;
+  hideHome?: boolean;
 }) {
   return (
     <header className="bg-primary text-primary-foreground">
@@ -24,14 +26,16 @@ export function PageHeader({
           <p className="text-xs font-medium opacity-90">Table Tandoor</p>
           <h1 className="truncate text-2xl font-bold">{title}</h1>
         </div>
-        <div className="flex shrink-0 items-center gap-3">
+        <div className="flex shrink-0 items-center gap-2">
           {right}
-          <Link
-            to="/"
-            className="rounded-full border border-primary-foreground/50 px-3 py-1 text-sm font-medium"
-          >
-            Home
-          </Link>
+          {!hideHome && (
+            <Link
+              to="/"
+              className="rounded-full border border-primary-foreground/50 px-3 py-1 text-sm font-medium"
+            >
+              Home
+            </Link>
+          )}
         </div>
       </div>
     </header>
@@ -42,6 +46,7 @@ const BADGE: Record<OrderStatus, string> = {
   placed: "bg-status-new/15 text-status-new",
   kitchen: "bg-status-kitchen/15 text-status-kitchen",
   ready: "bg-status-ready/15 text-status-ready",
+  cancelled: "bg-destructive/15 text-destructive",
 };
 
 export function StatusBadge({ status, children }: { status: OrderStatus; children: ReactNode }) {
